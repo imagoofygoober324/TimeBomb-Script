@@ -1,0 +1,206 @@
+-- Teleporter + Auto-Follow Script (Purple GUI)
+-- LocalScript (Executor)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local localPlayer = Players.LocalPlayer
+
+-- CONFIG
+local REQUIRED_TOOL = "Bomb" -- change to the tool name you want
+local FOLLOW_DISTANCE = 2 -- how close you stay behind the target
+
+-- GUI Setup
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TeleportGui"
+screenGui.Parent = CoreGui
+screenGui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 260, 0, 230)
+mainFrame.Position = UDim2.new(0.5, -130, 0.5, -115)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 20, 35)
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+local stroke = Instance.new("UIStroke", mainFrame)
+stroke.Thickness = 2
+stroke.Color = Color3.fromRGB(180, 0, 255)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 32)
+title.BackgroundTransparency = 1
+title.Text = "Player Teleporter"
+title.TextColor3 = Color3.fromRGB(180, 0, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 20
+title.Parent = mainFrame
+
+-- Dropdown
+local dropdown = Instance.new("TextButton")
+dropdown.Size = UDim2.new(1, -20, 0, 32)
+dropdown.Position = UDim2.new(0, 10, 0, 45)
+dropdown.Text = "Select Player"
+dropdown.TextColor3 = Color3.fromRGB(255, 255, 255)
+dropdown.BackgroundColor3 = Color3.fromRGB(50, 40, 70)
+dropdown.Font = Enum.Font.Gotham
+dropdown.TextSize = 16
+dropdown.Parent = mainFrame
+Instance.new("UICorner", dropdown).CornerRadius = UDim.new(0, 8)
+
+local dropdownFrame = Instance.new("ScrollingFrame")
+dropdownFrame.Size = UDim2.new(1, -20, 0, 85)
+dropdownFrame.Position = UDim2.new(0, 10, 0, 80)
+dropdownFrame.BackgroundColor3 = Color3.fromRGB(35, 25, 50)
+dropdownFrame.Visible = false
+dropdownFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+dropdownFrame.ScrollBarThickness = 6
+dropdownFrame.Parent = mainFrame
+Instance.new("UICorner", dropdownFrame).CornerRadius = UDim.new(0, 8)
+
+local listLayout = Instance.new("UIListLayout", dropdownFrame)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Padding = UDim.new(0, 3)
+
+-- Buttons
+local teleportBtn = Instance.new("TextButton")
+teleportBtn.Size = UDim2.new(1, -20, 0, 32)
+teleportBtn.Position = UDim2.new(0, 10, 1, -75)
+teleportBtn.Text = "Teleport Behind"
+teleportBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+teleportBtn.BackgroundColor3 = Color3.fromRGB(70, 50, 100)
+teleportBtn.Font = Enum.Font.GothamBold
+teleportBtn.TextSize = 16
+teleportBtn.Parent = mainFrame
+Instance.new("UICorner", teleportBtn).CornerRadius = UDim.new(0, 8)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(1, -20, 0, 32)
+closeBtn.Position = UDim2.new(0, 10, 1, -35)
+closeBtn.Text = "Close"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.BackgroundColor3 = Color3.fromRGB(100, 0, 120)
+closeBtn.Font = Enum.Font.Gotham
+closeBtn.TextSize = 16
+closeBtn.Parent = mainFrame
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+
+-- Logic
+local selectedPlayer
+local savedCFrame
+local followConn
+local toolConnections = {}
+
+local function disconnectAll()
+	if followConn then followConn:Disconnect() end
+	for _, c in pairs(toolConnections) do if c then c:Disconnect() end end
+	table.clear(toolConnections)
+end
+
+local function returnToSavedPos()
+	if savedCFrame then
+		local char = localPlayer.Character
+		if char and char:FindFirstChild("HumanoidRootPart") then
+			char.HumanoidRootPart.CFrame = savedCFrame
+		end
+	end
+	disconnectAll()
+	savedCFrame = nil
+end
+
+local function watchTool(tool)
+	table.insert(toolConnections, tool.AncestryChanged:Connect(function(_, parent)
+		if not parent then returnToSavedPos() end
+	end))
+
+	table.insert(toolConnections, localPlayer.Backpack.ChildRemoved:Connect(function(item)
+		if item == tool then returnToSavedPos() end
+	end))
+
+	if localPlayer.Character then
+		table.insert(toolConnections, localPlayer.Character.ChildRemoved:Connect(function(item)
+			if item == tool then returnToSavedPos() end
+		end))
+	end
+end
+
+local function refreshDropdown()
+	dropdownFrame:ClearAllChildren()
+	local listLayout = Instance.new("UIListLayout", dropdownFrame)
+	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	listLayout.Padding = UDim.new(0, 3)
+
+	for _, plr in pairs(Players:GetPlayers()) do
+		if plr ~= localPlayer then
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, -5, 0, 28)
+			btn.Text = plr.Name
+			btn.BackgroundColor3 = Color3.fromRGB(55, 40, 80)
+			btn.TextColor3 = Color3.new(1, 1, 1)
+			btn.Font = Enum.Font.Gotham
+			btn.TextSize = 14
+			btn.Parent = dropdownFrame
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+			btn.MouseButton1Click:Connect(function()
+				selectedPlayer = plr
+				dropdown.Text = "Target: " .. plr.Name
+				dropdownFrame.Visible = false
+			end)
+		end
+	end
+	dropdownFrame.CanvasSize = UDim2.new(0, 0, 0, #Players:GetPlayers() * 30)
+end
+
+dropdown.MouseButton1Click:Connect(function()
+	dropdownFrame.Visible = not dropdownFrame.Visible
+	if dropdownFrame.Visible then refreshDropdown() end
+end)
+
+teleportBtn.MouseButton1Click:Connect(function()
+	if not selectedPlayer then return end
+
+	local char = localPlayer.Character or localPlayer.CharacterAdded:Wait()
+	local root = char:WaitForChild("HumanoidRootPart")
+
+	local targetChar = selectedPlayer.Character
+	if not targetChar or not targetChar:FindFirstChild("HumanoidRootPart") then return end
+
+	-- Check for tool
+	local tool = localPlayer.Backpack:FindFirstChild(REQUIRED_TOOL) or char:FindFirstChild(REQUIRED_TOOL)
+	if not tool then
+		warn("Missing tool:", REQUIRED_TOOL)
+		return
+	end
+
+	-- Save position
+	savedCFrame = root.CFrame
+
+	-- Teleport closer BEHIND target
+	local hrp = targetChar.HumanoidRootPart
+	local behind = hrp.CFrame * CFrame.new(0, 0, FOLLOW_DISTANCE)
+	root.CFrame = behind
+
+	-- Start following target while tool is held
+	disconnectAll()
+	watchTool(tool)
+
+	followConn = RunService.Heartbeat:Connect(function()
+		if not targetChar or not targetChar:FindFirstChild("HumanoidRootPart") then return end
+		if not char or not root then return end
+
+		if tool.Parent == localPlayer.Backpack or tool.Parent == char then
+			local targetPos = targetChar.HumanoidRootPart.CFrame * CFrame.new(0, 0, FOLLOW_DISTANCE)
+			root.CFrame = targetPos
+		else
+			returnToSavedPos()
+		end
+	end)
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	screenGui:Destroy()
+	disconnectAll()
+end)
